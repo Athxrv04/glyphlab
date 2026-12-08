@@ -216,6 +216,30 @@
         </div>
     </div>
 
+    <!-- PNG Export Resolution Modal -->
+    <div class="modal" id="pngExportModal" role="dialog" aria-modal="true" aria-hidden="true">
+        <div class="modal__card modal__card--compact">
+            <button class="modal__close" id="closePngModal" aria-label="Close modal">✕</button>
+            <h2>Download PNG</h2>
+            <p class="export-modal__sub">Choose the output resolution for your ASCII image.</p>
+            <div class="export-modal__field">
+                <label class="export-options__label" for="exportResolution">Resolution</label>
+                <select id="exportResolution" aria-label="PNG export resolution">
+                    <option value="1x">Standard (1x)</option>
+                    <option value="2x" selected>High (2x)</option>
+                    <option value="4x">Ultra (4x)</option>
+                    <option value="1080p">Full HD (1920px wide)</option>
+                    <option value="4k">4K UHD (3840px wide)</option>
+                </select>
+                <div class="export-options__dims" id="exportDims"></div>
+            </div>
+            <div class="export-modal__actions">
+                <button class="export-modal__btn export-modal__btn--secondary" id="cancelPngExport">Cancel</button>
+                <button class="export-modal__btn export-modal__btn--primary" id="confirmExportPng">Download PNG</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Drag Overlay -->
     <div class="drag-overlay" id="dragOverlay" aria-hidden="true">
         <div><div class="drag-overlay__content">DROP IMAGE HERE</div><div class="drag-overlay__sub">Release to start converting</div></div>

@@ -33,6 +33,8 @@
     const originalBody = $('originalBody');
     const statsBar = $('statsBar');
     const dragOverlay = $('dragOverlay');
+    const exportResolution = $('exportResolution');
+    const exportDims = $('exportDims');
 
     function init() {
         UI.initTheme();
@@ -170,6 +172,7 @@
             }
 
             updateStats(result, opts);
+            updateExportDimensions();
             updateComparisonContent();
         });
     }
@@ -448,7 +451,51 @@
         });
     }
 
+    function updateExportDimensions() {
+        if (!exportDims || !state.result) return;
+        const resolution = exportResolution ? exportResolution.value : '2x';
+        const dims = ExportManager.getPNGDimensions(state.result.text, {
+            fontSize: getOptions().fontSize,
+            resolution,
+        });
+        exportDims.textContent = `Output: ${dims.width.toLocaleString()} × ${dims.height.toLocaleString()} px`;
+    }
+
     function bindExport() {
+        const pngModal = $('pngExportModal');
+        const closePngModal = () => {
+            if (!pngModal) return;
+            pngModal.classList.remove('modal--open');
+            pngModal.setAttribute('aria-hidden', 'true');
+        };
+        const openPngModal = () => {
+            if (!pngModal) return;
+            updateExportDimensions();
+            pngModal.classList.add('modal--open');
+            pngModal.setAttribute('aria-hidden', 'false');
+        };
+
+        if (exportResolution) {
+            exportResolution.addEventListener('change', updateExportDimensions);
+        }
+        if (pngModal) {
+            $('closePngModal')?.addEventListener('click', closePngModal);
+            $('cancelPngExport')?.addEventListener('click', closePngModal);
+            pngModal.addEventListener('click', (e) => { if (e.target === pngModal) closePngModal(); });
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePngModal(); });
+        }
+        $('confirmExportPng')?.addEventListener('click', () => {
+            if (!state.result) return;
+            const opts = getOptions();
+            const resolution = exportResolution ? exportResolution.value : '2x';
+            ExportManager.downloadPNG(state.result.text, {
+                fontSize: opts.fontSize, fgColor: bgSelect.value === 'light' ? '#0A0A0A' : '#F5F5F5',
+                bgColor: '#0A0A0A', colored: opts.colored, coloredLines: state.result.colored, bgMode: bgSelect.value,
+                resolution,
+            });
+            closePngModal();
+            UI.toast(`PNG (${resolution}) downloaded!`);
+        });
         $('exportCopy').addEventListener('click', async () => {
             if (!state.result) { UI.toast('No ASCII art to copy.', 'error'); return; }
             await ExportManager.copyToClipboard(state.result.text);
@@ -466,18 +513,14 @@
         });
         $('exportPng').addEventListener('click', () => {
             if (!state.result) { UI.toast('No ASCII art to export.', 'error'); return; }
-            const opts = getOptions();
-            ExportManager.downloadPNG(state.result.text, {
-                fontSize: opts.fontSize, fgColor: bgSelect.value === 'light' ? '#0A0A0A' : '#F5F5F5',
-                bgColor: '#0A0A0A', colored: opts.colored, coloredLines: state.result.colored, bgMode: bgSelect.value,
-            }); UI.toast('PNG downloaded!');
+            openPngModal();
         });
         $('exportSvg').addEventListener('click', () => {
             if (!state.result) { UI.toast('No ASCII art to export.', 'error'); return; }
             const opts = getOptions();
             ExportManager.downloadSVG(state.result.text, {
                 fontSize: opts.fontSize, fgColor: bgSelect.value === 'light' ? '#0A0A0A' : '#F5F5F5',
-                bgColor: '#0A0A0A', bgMode: bgSelect.value,
+                bgColor: '#0A0A0A', bgMode: bgSelect.value, colored: opts.colored, coloredLines: state.result.colored,
             }); UI.toast('SVG downloaded!');
         });
     }

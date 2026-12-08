@@ -56,6 +56,49 @@ pre{font-family:'JetBrains Mono',monospace;font-size:${fontSize}px;line-height:1
     }
 
 
+    function getPNGDimensions(text, options = {}) {
+        const {
+            fontSize = 10,
+            fontFamily = 'JetBrains Mono, monospace',
+            resolution = '2x',
+        } = options;
+
+        const cnv = document.createElement('canvas');
+        const c = cnv.getContext('2d');
+        c.font = `${fontSize}px ${fontFamily}`;
+
+        const lines = text.split('\n');
+        if (lines.length && lines[lines.length - 1] === '') lines.pop();
+        const charW = c.measureText('M').width || fontSize * 0.6;
+        const lineH = fontSize * 1.15;
+        const maxCols = Math.max(1, ...lines.map(l => l.length));
+
+        const baseW = Math.ceil(charW * maxCols) + 20;
+        const baseH = Math.ceil(lineH * lines.length) + 20;
+
+        let scale = 1;
+        if (resolution === '2x') scale = 2;
+        else if (resolution === '4x') scale = 4;
+        else if (resolution === '1080p') scale = Math.max(1, 1920 / baseW);
+        else if (resolution === '4k') scale = Math.max(1, 3840 / baseW);
+
+        const MAX_DIM = 12000;
+        if (baseW * scale > MAX_DIM || baseH * scale > MAX_DIM) {
+            scale = Math.min(MAX_DIM / baseW, MAX_DIM / baseH);
+        }
+
+        return {
+            width: Math.max(1, Math.round(baseW * scale)),
+            height: Math.max(1, Math.round(baseH * scale)),
+            baseW,
+            baseH,
+            scale,
+            charW,
+            lineH,
+            lines,
+        };
+    }
+
     function downloadPNG(text, options = {}) {
         const {
             fontSize = 10,
@@ -65,24 +108,22 @@ pre{font-family:'JetBrains Mono',monospace;font-size:${fontSize}px;line-height:1
             colored = false,
             coloredLines = null,
             bgMode = 'dark',
+            resolution = '2x',
         } = options;
 
+        const dims = getPNGDimensions(text, { fontSize, fontFamily, resolution });
+        const { width, height, scale, charW, lineH, lines } = dims;
+
         const cnv = document.createElement('canvas');
+        cnv.width = width;
+        cnv.height = height;
         const c = cnv.getContext('2d');
-        c.font = `${fontSize}px ${fontFamily}`;
 
-        const lines = text.split('\n').filter(l => l.length > 0);
-        const charW = c.measureText('M').width;
-        const lineH = fontSize * 1.15;
-        const maxCols = Math.max(...lines.map(l => l.length));
-
-        cnv.width = Math.ceil(charW * maxCols) + 20;
-        cnv.height = Math.ceil(lineH * lines.length) + 20;
-
+        c.scale(scale, scale);
 
         if (bgMode !== 'transparent') {
             c.fillStyle = bgMode === 'light' ? '#F5F5F5' : bgColor;
-            c.fillRect(0, 0, cnv.width, cnv.height);
+            c.fillRect(0, 0, dims.baseW, dims.baseH);
         }
 
         c.font = `${fontSize}px ${fontFamily}`;
@@ -92,8 +133,10 @@ pre{font-family:'JetBrains Mono',monospace;font-size:${fontSize}px;line-height:1
             for (let y = 0; y < coloredLines.length; y++) {
                 let x = 10;
                 for (const { char, color } of coloredLines[y]) {
-                    c.fillStyle = color;
-                    c.fillText(char, x, 10 + y * lineH);
+                    if (char !== ' ') {
+                        c.fillStyle = color;
+                        c.fillText(char, x, 10 + y * lineH);
+                    }
                     x += charW;
                 }
             }
@@ -116,12 +159,15 @@ pre{font-family:'JetBrains Mono',monospace;font-size:${fontSize}px;line-height:1
             fgColor = '#F5F5F5',
             bgColor = '#0A0A0A',
             bgMode = 'dark',
+            colored = false,
+            coloredLines = null,
         } = options;
 
-        const lines = text.split('\n').filter(l => l.length > 0);
+        const lines = text.split('\n');
+        if (lines.length && lines[lines.length - 1] === '') lines.pop();
         const charW = fontSize * 0.6;
         const lineH = fontSize * 1.15;
-        const maxCols = Math.max(...lines.map(l => l.length));
+        const maxCols = Math.max(1, ...lines.map(l => l.length));
         const w = Math.ceil(charW * maxCols) + 20;
         const h = Math.ceil(lineH * lines.length) + 20;
 
@@ -134,8 +180,22 @@ pre{font-family:'JetBrains Mono',monospace;font-size:${fontSize}px;line-height:1
 
         svg += `<text font-family="'JetBrains Mono',monospace" font-size="${fontSize}" fill="${fgColor}" xml:space="preserve">`;
 
-        for (let i = 0; i < lines.length; i++) {
-            svg += `<tspan x="10" y="${10 + fontSize + i * lineH}">${_escapeHtml(lines[i])}</tspan>`;
+        if (colored && coloredLines) {
+            for (let i = 0; i < coloredLines.length; i++) {
+                svg += `<tspan x="10" y="${10 + fontSize + i * lineH}">`;
+                for (const { char, color } of coloredLines[i]) {
+                    if (char === ' ') {
+                        svg += ' ';
+                    } else {
+                        svg += `<tspan fill="${color}">${_escapeHtml(char)}</tspan>`;
+                    }
+                }
+                svg += `</tspan>`;
+            }
+        } else {
+            for (let i = 0; i < lines.length; i++) {
+                svg += `<tspan x="10" y="${10 + fontSize + i * lineH}">${_escapeHtml(lines[i])}</tspan>`;
+            }
         }
 
         svg += '</text></svg>';
@@ -160,5 +220,5 @@ pre{font-family:'JetBrains Mono',monospace;font-size:${fontSize}px;line-height:1
         return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
-    return { copyToClipboard, downloadTXT, downloadHTML, downloadPNG, downloadSVG };
+    return { copyToClipboard, downloadTXT, downloadHTML, downloadPNG, downloadSVG, getPNGDimensions };
 })();
