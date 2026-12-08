@@ -5,6 +5,9 @@
         image: null,
         result: null,
         zoomLevel: 1,
+        fitScale: 1,
+        asciiNaturalWidth: 0,
+        asciiNaturalHeight: 0,
         fileName: '',
         fileSize: 0,
         isNewUpload: false,
@@ -24,6 +27,7 @@
     const coloredToggle = $('coloredToggle');
     const bgSelect = $('bgSelect');
     const asciiOutput = $('asciiOutput');
+    const asciiZoomStage = $('asciiZoomStage');
     const asciiEmpty = $('asciiEmpty');
     const asciiBody = $('asciiBody');
     const originalBody = $('originalBody');
@@ -96,6 +100,7 @@
         const img = new Image();
         img.onload = () => {
             state.image = img;
+            state.zoomLevel = 1;
             showOriginal(img);
             runConversion();
             UI.scrollTo('preview-section');
@@ -134,7 +139,7 @@
 
         UI.showLoading(asciiBody);
         asciiEmpty.style.display = 'none';
-        asciiOutput.style.display = 'none';
+        if (asciiZoomStage) asciiZoomStage.style.display = 'none';
 
         requestAnimationFrame(() => {
             const opts = getOptions();
@@ -142,7 +147,7 @@
             state.result = result;
 
             UI.hideLoading(asciiBody);
-            asciiOutput.style.display = 'block';
+            if (asciiZoomStage) asciiZoomStage.style.display = 'block';
             asciiOutput.style.fontSize = opts.fontSize + 'px';
 
             asciiOutput.className = 'ascii-output';
@@ -152,14 +157,18 @@
 
             if (opts.colored) {
                 UI.renderColored(asciiOutput, result.colored);
-            } else if (shouldAnimate) {
-                UI.typeReveal(asciiOutput, result.text, 600);
             } else {
                 asciiOutput.textContent = result.text;
             }
 
-            asciiOutput.style.transform = `scale(${state.zoomLevel})`;
-            asciiOutput.style.transformOrigin = 'top left';
+            state.asciiNaturalWidth = asciiOutput.offsetWidth || asciiOutput.scrollWidth;
+            state.asciiNaturalHeight = asciiOutput.offsetHeight || asciiOutput.scrollHeight;
+            fitAsciiOutput();
+
+            if (!opts.colored && shouldAnimate) {
+                UI.typeReveal(asciiOutput, result.text, 600);
+            }
+
             updateStats(result, opts);
             updateComparisonContent();
         });
@@ -220,13 +229,43 @@
     }
 
     function bindZoom() {
-        $('zoomIn').addEventListener('click', () => { state.zoomLevel = Math.min(3, state.zoomLevel + 0.2); applyZoom(); });
-        $('zoomOut').addEventListener('click', () => { state.zoomLevel = Math.max(0.3, state.zoomLevel - 0.2); applyZoom(); });
+        $('zoomIn').addEventListener('click', () => { state.zoomLevel = Math.min(5, +(state.zoomLevel + 0.25).toFixed(2)); applyZoom(); });
+        $('zoomOut').addEventListener('click', () => { state.zoomLevel = Math.max(0.3, +(state.zoomLevel - 0.2).toFixed(2)); applyZoom(); });
         $('zoomReset').addEventListener('click', () => { state.zoomLevel = 1; applyZoom(); });
+
+        window.addEventListener('resize', () => {
+            if (state.result && state.previewMode === 'standard') fitAsciiOutput();
+        });
+        document.addEventListener('fullscreenchange', () => {
+            if (state.result && state.previewMode === 'standard') {
+                requestAnimationFrame(fitAsciiOutput);
+            }
+        });
     }
-    
+
+    function fitAsciiOutput() {
+        if (!asciiBody || !asciiZoomStage || !state.asciiNaturalWidth || !state.asciiNaturalHeight) return;
+        const bodyStyle = getComputedStyle(asciiBody);
+        const padX = parseFloat(bodyStyle.paddingLeft) + parseFloat(bodyStyle.paddingRight);
+        const padY = parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
+        const availW = asciiBody.clientWidth - padX;
+        const availH = asciiBody.clientHeight - padY;
+
+        if (availW > 0 && availH > 0) {
+            state.fitScale = Math.min(availW / state.asciiNaturalWidth, availH / state.asciiNaturalHeight);
+        } else {
+            state.fitScale = 1;
+        }
+        applyZoom();
+    }
+
     function applyZoom() {
-        asciiOutput.style.transform = `scale(${state.zoomLevel})`;
+        const scale = state.fitScale * state.zoomLevel;
+        if (asciiZoomStage && state.asciiNaturalWidth && state.asciiNaturalHeight) {
+            asciiZoomStage.style.width = (state.asciiNaturalWidth * scale) + 'px';
+            asciiZoomStage.style.height = (state.asciiNaturalHeight * scale) + 'px';
+        }
+        asciiOutput.style.transform = `scale(${scale})`;
         asciiOutput.style.transformOrigin = 'top left';
     }
 

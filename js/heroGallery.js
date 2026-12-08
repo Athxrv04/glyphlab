@@ -16,7 +16,10 @@ const HeroGallery = (() => {
     let currentIndex = 0;
     let autoplayTimer = null;
     let isHovering = false;
-    let slidesData = [];
+    let slidesData = new Array(SLIDES.length).fill(null);
+    let slidePromises = new Array(SLIDES.length).fill(null);
+    let pendingSlideRequest = 0;
+    let metricsAnimated = false;
     let totalChars = 0;
     let totalTime = 0;
     let isAnimating = false;
@@ -52,15 +55,24 @@ const HeroGallery = (() => {
         metricAccuracy = document.getElementById('metricAccuracy');
 
         buildDots();
-        await preloadAllSlides();
-        showSlide(0, false);
-        startAutoplay();
         bindSliderInteraction();
         bindNavigation();
         bindKeyboard();
         bindTouch();
         bindHover();
         observeMetrics();
+
+        await loadSlide(0);
+        await showSlide(0, true, true);
+        startAutoplay();
+        preloadRemainingSlides();
+
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(() => {
+                const pre = compAscii?.querySelector('pre');
+                if (pre) scaleAsciiPre(pre);
+            });
+        }
 
         window.addEventListener('resize', () => {
             const data = slidesData[currentIndex];
@@ -80,8 +92,14 @@ const HeroGallery = (() => {
         });
     }
 
-    async function preloadAllSlides() {
-        const promises = SLIDES.map(async (slide) => {
+    function loadSlide(index) {
+        if (slidesData[index]) return Promise.resolve(slidesData[index]);
+        if (slidePromises[index]) return slidePromises[index];
+
+        const slide = SLIDES[index];
+        if (!slide) return Promise.resolve(null);
+
+        slidePromises[index] = (async () => {
             try {
                 const img = await loadImage(slide.src);
                 const result = AsciiEngine.convert(img, {
@@ -90,22 +108,36 @@ const HeroGallery = (() => {
                     contrast: 110,
                     brightness: 105,
                 });
-                totalChars += result.chars;
-                totalTime += parseFloat(result.time);
-                return { img, asciiResult: result, slide };
+                const data = { img, asciiResult: result, slide };
+                slidesData[index] = data;
+                return data;
             } catch (e) {
                 console.warn(`Failed to load: ${slide.src}`, e);
                 return null;
             }
-        });
+        })();
 
-        const results = await Promise.all(promises);
-        slidesData = results.filter(Boolean);
+        return slidePromises[index];
+    }
 
-        if (metricImages)   metricImages.dataset.target = slidesData.length;
+    async function preloadRemainingSlides() {
+        const indices = SLIDES.map((_, i) => i).filter(i => i !== 0);
+        await Promise.all(indices.map(i => loadSlide(i)));
+
+        const loaded = slidesData.filter(Boolean);
+        if (!loaded.length) return;
+
+        totalChars = loaded.reduce((sum, d) => sum + d.asciiResult.chars, 0);
+        totalTime = loaded.reduce((sum, d) => sum + parseFloat(d.asciiResult.time), 0);
+
+        if (metricImages)   metricImages.dataset.target = loaded.length;
         if (metricChars)    metricChars.dataset.target = totalChars;
-        if (metricTime)     metricTime.dataset.target = (totalTime / slidesData.length).toFixed(0);
+        if (metricTime)     metricTime.dataset.target = (totalTime / loaded.length).toFixed(0);
         if (metricAccuracy) metricAccuracy.dataset.target = 100;
+
+        if (metricsAnimated) {
+            animateMetrics();
+        }
     }
 
     function buildDots() {
@@ -126,22 +158,22 @@ const HeroGallery = (() => {
         dots.forEach((d, i) => d.classList.toggle('active', i === currentIndex));
     }
 
-    function showSlide(index, animate = true) {
-        if (!slidesData.length) return;
+    async function showSlide(index, animate = true, skipFade = false) {
         if (isAnimating && animate) return;
 
-        currentIndex = ((index % slidesData.length) + slidesData.length) % slidesData.length;
-        const data = slidesData[currentIndex];
-        if (!data) return;
+        const targetIndex = ((index % SLIDES.length) + SLIDES.length) % SLIDES.length;
+        const requestId = ++pendingSlideRequest;
+        const data = slidesData[targetIndex] || await loadSlide(targetIndex);
+        if (!data || requestId !== pendingSlideRequest) return;
+
+        currentIndex = targetIndex;
 
         updateDots();
         updateBackground(data.slide);
 
         if (animate) {
             isAnimating = true;
-            compWrapper.classList.add('hero-gallery__comparison--fading');
-
-            setTimeout(() => {
+            const startEnter = () => {
                 renderSlideContent(data);
                 compWrapper.classList.remove('hero-gallery__comparison--fading');
                 compWrapper.classList.add('hero-gallery__comparison--entering');
@@ -151,7 +183,14 @@ const HeroGallery = (() => {
                     compWrapper.classList.remove('hero-gallery__comparison--entering');
                     isAnimating = false;
                 }, ANIMATION_DURATION);
-            }, 300);
+            };
+
+            if (skipFade) {
+                startEnter();
+            } else {
+                compWrapper.classList.add('hero-gallery__comparison--fading');
+                setTimeout(startEnter, 300);
+            }
         } else {
             renderSlideContent(data);
             renderAsciiImmediate(data);
@@ -386,6 +425,7 @@ const HeroGallery = (() => {
         const observer = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
                 if (entry.isIntersecting) {
+                    metricsAnimated = true;
                     animateMetrics();
                     observer.disconnect();
                 }

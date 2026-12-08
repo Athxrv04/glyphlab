@@ -1053,6 +1053,26 @@ select:focus {
     image-rendering: auto;
 }
 
+#asciiBody {
+    max-height: 532px;
+    align-items: flex-start;
+    justify-content: flex-start;
+}
+
+#asciiPane:fullscreen #asciiBody {
+    max-height: none;
+}
+
+#asciiEmpty {
+    margin: auto;
+}
+
+.ascii-zoom-stage {
+    position: relative;
+    flex-shrink: 0;
+    margin: auto;
+}
+
 .ascii-output {
     font-family: var(--font-ui);
     font-size: 10px;
@@ -1061,11 +1081,15 @@ select:focus {
     white-space: pre;
     color: var(--text);
     text-align: left;
-    width: 100%;
-    overflow: auto;
-    min-height: 200px;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: max-content;
+    overflow: visible;
+    margin: 0;
     padding: 8px;
     tab-size: 1;
+    transform-origin: top left;
 }
 
 .ascii-output--light {
